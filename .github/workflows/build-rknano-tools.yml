@@ -6,23 +6,27 @@ on:
     branches: [ master, main ]
 
 jobs:
-  # ---------- Windows x64 (.exe) ----------
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: 安装 MSYS2 / MinGW-w64
+      - name: 安装 MSYS2 / UCRT64 工具链（含 libusb）
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-pkgconf
-            mingw-w64-x86_64-libusb
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-libusb
             make
-            p7zip
+
+      - name: 确认 libusb 可用（失败时打印可选包名）
+        shell: msys2 {0}
+        run: |
+          pacman -Q | grep -i libusb || true
+          pkg-config --modversion libusb-1.0 || pacman -Ss libusb | head -30
 
       - name: 编译 rkload/rkloader.c → rkloader.exe
         shell: msys2 {0}
@@ -32,7 +36,7 @@ jobs:
               $(pkg-config --cflags libusb-1.0) \
               -o rkloader.exe rkloader.c \
               $(pkg-config --libs libusb-1.0) \
-              -static -lsetupapi
+              -static
           ls -la rkloader.exe
           ./rkloader.exe --help || true
 
@@ -42,7 +46,6 @@ jobs:
         run: |
           cd utils/rknanoutils/rkboottool
           ls -la
-          for f in *.c; do echo "== $f"; done
           gcc -O2 -std=c99 -o rkboottool.exe *.c -static || true
           [ -f rkboottool.exe ] && ./rkboottool.exe --help || true
 
@@ -55,7 +58,6 @@ jobs:
             utils/rknanoutils/**/*.c
           if-no-files-found: warn
 
-  # ---------- Linux x64（备用，WSL/容器里可用） ----------
   linux:
     runs-on: ubuntu-latest
     steps:
