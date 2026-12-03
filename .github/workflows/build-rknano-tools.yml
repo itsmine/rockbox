@@ -1,0 +1,84 @@
+name: build-rknano-tools
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master, main ]
+
+jobs:
+  # ---------- Windows x64 (.exe) ----------
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 MSYS2 / MinGW-w64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-libusb
+            make
+            p7zip
+
+      - name: 编译 rkload/rkloader.c → rkloader.exe
+        shell: msys2 {0}
+        run: |
+          cd utils/rknanoutils/rkload
+          gcc -O2 -std=c99 -Wall \
+              $(pkg-config --cflags libusb-1.0) \
+              -o rkloader.exe rkloader.c \
+              $(pkg-config --libs libusb-1.0) \
+              -static -lsetupapi
+          ls -la rkloader.exe
+          ./rkloader.exe --help || true
+
+      - name: 编译 rkboottool（尽力而为）
+        shell: msys2 {0}
+        continue-on-error: true
+        run: |
+          cd utils/rknanoutils/rkboottool
+          ls -la
+          for f in *.c; do echo "== $f"; done
+          gcc -O2 -std=c99 -o rkboottool.exe *.c -static || true
+          [ -f rkboottool.exe ] && ./rkboottool.exe --help || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rknano-tools-windows
+          path: |
+            utils/rknanoutils/rkload/rkloader.exe
+            utils/rknanoutils/rkboottool/rkboottool.exe
+            utils/rknanoutils/**/*.c
+          if-no-files-found: warn
+
+  # ---------- Linux x64（备用，WSL/容器里可用） ----------
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libusb-1.0-0-dev
+      - name: 编译 rkloader
+        continue-on-error: true
+        run: |
+          cd utils/rknanoutils/rkload
+          gcc -O2 -std=c99 -Wall $(pkg-config --cflags libusb-1.0) \
+              -o rkloader rkloader.c $(pkg-config --libs libusb-1.0)
+          ./rkloader --help || true
+      - name: 编译 rkboottool
+        continue-on-error: true
+        run: |
+          cd utils/rknanoutils/rkboottool
+          gcc -O2 -std=c99 -o rkboottool *.c || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rknano-tools-linux
+          path: |
+            utils/rknanoutils/rkload/rkloader
+            utils/rknanoutils/rkboottool/rkboottool
+          if-no-files-found: warn
